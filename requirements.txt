@@ -1,0 +1,9 @@
+edist==1.2.2
+gensim==4.3.3
+numpy==1.26.4
+RapidFuzz==3.14.1
+scikit-learn==1.6.1
+scipy==1.13.1
+sqlglot==28.0.0
+torch==2.6.0
+transformers==4.48.3

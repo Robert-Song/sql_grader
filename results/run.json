@@ -1,0 +1,32 @@
+{
+  "data": "training_data_Part2.csv",
+  "sha256": "4e1fbca48ab643730bedccf3d738aeba75150b21bc6f686418f25c513d9c583c",
+  "python": "3.11.16",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "seed": 473,
+  "folds": 5,
+  "split_and_preprocessing_seconds": 2.346731287001603,
+  "shared_ast_alignment_seconds": 0.6345449940017716,
+  "dense": {
+    "unixcoder": {
+      "model": "microsoft/unixcoder-base",
+      "revision": "5604afdc964f6c53782a6813140ade5216b99006",
+      "dimension": 768,
+      "input_limit": 512,
+      "unique_inputs": 336,
+      "truncated_inputs": 7,
+      "longest_input": 1546,
+      "encoding_seconds": 68.65646309099975
+    },
+    "unixcoder_256": {
+      "model": "microsoft/unixcoder-base",
+      "revision": "5604afdc964f6c53782a6813140ade5216b99006",
+      "dimension": 768,
+      "input_limit": 256,
+      "unique_inputs": 336,
+      "truncated_inputs": 47,
+      "longest_input": 1546,
+      "encoding_seconds": 101.46609364300093
+    }
+  }
+}
