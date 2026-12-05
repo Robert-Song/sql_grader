@@ -1,0 +1,11 @@
+approach,setting,five_fold_fit_and_score_seconds,shared_preprocessing_seconds,dense_encoding_seconds_per_query,needs_neural_model,fitted_parameters
+6,open_hybrid,0.04473710000002029,2.272432000000208,0.17014960238095359,True,5 (ridge) on a frozen 125M-parameter encoder
+6 (dense-free),open_b,0.033564900000328635,2.272432000000208,0.0,False,4 (ridge)
+4,unixcoder_256,0.008838000000196189,1.6910876000001736,0.17014960238095359,True,2 (affine) on a frozen 125M-parameter encoder
+1C,ast_rubric_cv,0.05110079999985828,2.3517698000000564,0.0,False,2 (affine) + 2 edit weights
+2,text_max,0.008922600000005332,1.6910876000001736,0.0,False,2 (affine)
+1A,ast_unit,0.01898909999999887,2.3517698000000564,0.0,False,2 (affine)
+1B,ast_idf,0.05486979999977848,2.3517698000000564,0.0,False,2 (affine)
+3,tfidf_uni_bi,0.2653808999998546,1.6910876000001736,0.0,False,2 (affine)
+control,mean,9.9800000043615e-05,1.6910876000001736,0.0,False,1 (mean)
+5,graph_32,33.32626670000036,1.6910876000001736,0.0,False,2 (affine) + Doc2Vec embeddings
