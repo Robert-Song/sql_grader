@@ -64,6 +64,92 @@ def out_of_fold_c(setting, pairs, grades, folds):
     return pred, weights, time.perf_counter() - start
 
 
+def rmse_on(pred, y, mask):
+    return float(np.sqrt(np.mean((pred[mask] - y[mask]) ** 2)))
+
+
+def charge_relabels(features, charge):
+    """Count each relabeled node as `charge` of a missing node in miss_r."""
+    out = []
+    for f in features:
+        g = dict(f)
+        for prefix in ("", "tok_"):
+            if prefix + "miss_r" in g:
+                g[prefix + "miss_r"] = g[prefix + "miss_r"] + charge * g[prefix + "upd_r"]
+        out.append(g)
+    return out
+
+
+def ridge(X, y, alpha):
+    """Unconstrained ridge on standardized columns; returns raw-unit coefficients and intercept."""
+    mu, sd = X.mean(0), X.std(0)
+    sd[sd < 1e-9] = 1.
+    Z = (X - mu) / sd
+    w = np.linalg.solve(Z.T @ Z + alpha * np.eye(Z.shape[1]), Z.T @ (y - y.mean())) / sd
+    return w, float(y.mean() - w @ mu)
+
+
+def diagnostics(features, grades, folds, context, ids, out):
+    """Checks on what the length and relabel terms capture. Parseable pairs only."""
+    keep = np.array([f["source"] == "ast" for f in features])
+    feats = [f for f, k in zip(features, keep) if k]
+    y, fo = grades[keep], folds[keep]
+    hw = np.array([context[i]["hw"] for i in ids])[keep]
+    question = np.array([f'{context[i]["hw"]}.{context[i]["question"]}' for i in ids])[keep]
+    length = np.array([f["log_len_r"] for f in feats])
+    rows = []
+
+    def add(name, value, note=""):
+        rows.append(dict(diagnostic=name, value=float(value), note=note))
+
+    def within(x, groups):
+        xd, yd = x.copy(), y.copy()
+        for g in np.unique(groups):
+            m = groups == g
+            xd[m] -= x[m].mean()
+            yd[m] -= y[m].mean()
+        return np.corrcoef(xd, yd)[0, 1]
+
+    add("corr(log_len_r, grade), all parseable pairs", np.corrcoef(length, y)[0, 1], f"n={keep.sum()}")
+    add("corr(log_len_r, grade) within homework", within(length, hw), "both demeaned by homework")
+    add("corr(log_len_r, grade) within question", within(length, question), "both demeaned by question")
+    for h in sorted(set(hw)):
+        add(f"HW{h} mean grade", y[hw == h].mean())
+        add(f"HW{h} mean log_len_r", length[hw == h].mean())
+
+    def oof(columns):
+        X = np.column_stack(columns)
+        pred = np.zeros(len(y))
+        for k in np.unique(fo):
+            w, b = ridge(X[fo != k], y[fo != k], 10.)
+            pred[fo == k] = np.clip(X[fo == k] @ w + b, 0, 100)
+        return float(np.sqrt(np.mean((pred - y) ** 2)))
+
+    dummies = [(hw == h).astype(float) for h in sorted(set(hw))[1:]]
+    core = [np.array([f[n] for f in feats]) for n in ("dense_sim", "miss_r", "extra_q")]
+    add("RMSE: dense + miss + extra", oof(core), "unconstrained ridge, alpha 10, fixed folds")
+    add("RMSE: dense + miss + extra + length", oof(core + [length]))
+    add("RMSE: homework indicators + dense + miss + extra", oof(dummies + core), "diagnostic only, not deployable")
+    add("RMSE: homework indicators + dense + miss + extra + length", oof(dummies + core + [length]))
+
+    names = ("dense_sim", "miss_r", "extra_q", "upd_r", "log_len_r")
+    X = np.column_stack([[f[n] for f in feats] for n in names])
+    w, _ = ridge(X, y, 10.)
+    add("unconstrained upd_r coefficient, all parseable pairs", w[3], "alpha 10; with dense, miss, extra, length")
+    for k in np.unique(fo):
+        add(f"unconstrained upd_r coefficient, training folds without {k}", ridge(X[fo != k], y[fo != k], 10.)[0][3])
+
+    with open("results/open/fits.csv", encoding="utf-8", newline="") as f:
+        fits = [json.loads(r["coefficients"]) for r in csv.DictReader(f) if r["setting"] == FINAL_6]
+    for n in fits[0]:
+        values = [c[n] for c in fits]
+        add(f"open_hybrid {n} coefficient, fold minimum", min(values))
+        add(f"open_hybrid {n} coefficient, fold maximum", max(values))
+    add("open_hybrid folds with extra_q pinned at 0", sum(abs(c["extra_q"]) < 1e-12 for c in fits), "of 5")
+    write_csv(out / "rq3_diagnostics.csv", rows)
+    return rows
+
+
 def padded(sql, k):
     tree = sqlglot.parse_one(clean(sql), read="sqlite")
     for _ in range(k):
@@ -117,6 +203,48 @@ def manipulation(rows, grades, folds, cache, model_dir, out):
                                 raised_share=float(np.mean(delta > 0.5)), lowered_share=float(np.mean(delta < -0.5)),
                                 max_raise=float(delta.max())))
     write_csv(out / "manipulation.csv", results)
+
+    # How placeholders move tree edits between categories, measured directly.
+    base_feats = build_features(base_pairs)
+    shift = []
+    for k in (1, 4):
+        feats = build_features(variants[f"surplus in q only, {k} x 'AND 1 = 1'"])
+        pairs_ok = [(b, v) for b, v in zip(base_feats, feats) if b["source"] == v["source"] == "ast"]
+        d_miss = np.array([v["miss_r"] - b["miss_r"] for b, v in pairs_ok])
+        d_upd = np.array([v["upd_r"] - b["upd_r"] for b, v in pairs_ok])
+        d_extra = np.array([v["extra_q"] - b["extra_q"] for b, v in pairs_ok])
+        shift.append(dict(variant=f"surplus in q only, {k} x 'AND 1 = 1'", n=len(pairs_ok),
+                          mean_change_miss_r=float(d_miss.mean()), mean_change_upd_r=float(d_upd.mean()),
+                          mean_change_extra_q=float(d_extra.mean()), share_miss_r_lower=float(np.mean(d_miss < -1e-12)),
+                          share_miss_r_lower_and_upd_r_higher=float(np.mean((d_miss < -1e-12) & (d_upd > 1e-12)))))
+    write_csv(out / "placeholder_shift.csv", shift)
+
+    # Charging relabels as part of missing work: fit cost and remaining exploit.
+    train_feats = build_features(train_pairs, dense_similarities(train_pairs, cache))
+    variant_feats = {k: build_features(variants[f"surplus in q only, {k} x 'AND 1 = 1'"],
+                                       dense_similarities(variants[f"surplus in q only, {k} x 'AND 1 = 1'"], cache))
+                     for k in (1, 4)}
+    base_dense = build_features(base_pairs, dense_similarities(base_pairs, cache))
+    charges = []
+    for setting in (DENSE_FREE_6, FINAL_6):
+        for lam in (0., .25, .5, 1.):
+            charged = charge_relabels(train_feats, lam)
+            pred = np.zeros(len(grades))
+            for k in np.unique(folds):
+                tr, te = np.where(folds != k)[0], np.where(folds == k)[0]
+                pred[te] = OpenModel(setting).fit([charged[i] for i in tr], grades[tr], folds[tr]).predict(
+                    [charged[i] for i in te])[0]
+            model = OpenModel(setting).fit(charged, grades, folds)
+            base = model.predict(charge_relabels(base_dense, lam))[0]
+            row = dict(setting=setting, relabel_charge=lam, rmse=float(np.sqrt(np.mean((pred - grades) ** 2))),
+                       miss_r_coefficient=float(model.coef[model.names.index("miss_r")]))
+            for k in (1, 4):
+                delta = model.predict(charge_relabels(variant_feats[k], lam))[0] - base
+                row[f"pad{k}_mean_change"] = float(delta.mean())
+                row[f"pad{k}_raised_share"] = float(np.mean(delta > 0.5))
+                row[f"pad{k}_max_raise"] = float(delta.max())
+            charges.append(row)
+    write_csv(out / "relabel_charge.csv", charges)
     return results, len(base_pairs), len(codes), encode_seconds
 
 
@@ -144,6 +272,7 @@ def main():
                                             "grade_band", "manual_grade", "q_issue", "r_issue")}
                for r in open_preds if r["setting"] == FINAL_6}
     folds = np.array([int(context[i]["fold"]) for i in ids])
+    parseable = np.array([bool(alignment(q, r)) for q, r in pairs])
 
     # Option C on the shared folds.
     timings, c_weights, c_rows = {}, {}, []
@@ -187,7 +316,10 @@ def main():
         low, high = gap_interval(vector[key], vector[final_key], grades, draws)
         rq1.append(dict(approach=LABELS.get(a, "6 Directional regression, dense-free"), setting=s["setting"], mapping=s["mapping"],
                         **{m: s[m] for m in ("rmse", "mae", "pearson", "under", "over", "mean_error", "fallback")},
-                        rmse_gap_to_6=s["rmse"] - best["6"]["rmse"], gap_ci_low=low, gap_ci_high=high))
+                        rmse_gap_to_6=s["rmse"] - best["6"]["rmse"], gap_ci_low=low, gap_ci_high=high,
+                        rmse_parseable=rmse_on(vector[key], grades, parseable),
+                        gap_to_6_parseable=rmse_on(vector[key], grades, parseable)
+                        - rmse_on(vector[final_key], grades, parseable)))
     write_csv(out / "rq1_comparison.csv", rq1)
 
     # RQ1 robustness: database, homework, question, grade band.
@@ -285,9 +417,12 @@ def main():
                if r["analysis"] == "repeated_resplits"}
     for setting, text in described:
         m = open_metrics[setting]
-        low, high = gap_interval(vector[(m["approach"], setting, m["mapping"])], vector[final_key], grades, draws)
+        key = (m["approach"], setting, m["mapping"])
+        low, high = gap_interval(vector[key], vector[final_key], grades, draws)
         rq3.append(dict(design=text, setting=setting, rmse=m["rmse"], mae=m["mae"], pearson=m["pearson"],
                         gap_to_selected=m["rmse"] - best["6"]["rmse"], gap_ci_low=low, gap_ci_high=high,
+                        gap_to_selected_parseable=rmse_on(vector[key], grades, parseable)
+                        - rmse_on(vector[final_key], grades, parseable),
                         resplit_rmse=resplit.get(setting, {}).get("rmse", ""), resplit_sd=resplit.get(setting, {}).get("sd", "")))
     dense512 = dense_similarities(pairs, cache512, args.model_dir, 512)
     f512 = build_features(pairs, dense512)
@@ -300,8 +435,11 @@ def main():
     rq3.append(dict(design="Dense feature from 512-token UniXcoder instead of 256", setting="open_hybrid (512)",
                     rmse=float(np.sqrt(np.mean(err ** 2))), mae=float(np.mean(np.abs(err))),
                     pearson=float(np.corrcoef(pred, grades)[0, 1]), gap_to_selected=float(np.sqrt(np.mean(err ** 2))) - best["6"]["rmse"],
-                    gap_ci_low=low, gap_ci_high=high, resplit_rmse="", resplit_sd=""))
+                    gap_ci_low=low, gap_ci_high=high,
+                    gap_to_selected_parseable=rmse_on(pred, grades, parseable) - rmse_on(vector[final_key], grades, parseable),
+                    resplit_rmse="", resplit_sd=""))
     write_csv(out / "rq3_design_choices.csv", rq3)
+    diagnostics(features, grades, folds, context, ids, out)
     sweep = []
     for setting in (FINAL_6, DENSE_FREE_6):
         for alpha in RQ3_ALPHAS:

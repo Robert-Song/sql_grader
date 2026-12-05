@@ -23,7 +23,12 @@ All numbers are out-of-fold results on the same five folds of the 174 labeled su
 | Training-fold mean (control) | 21.48 | 16.42 | −0.049 | 104 | 70 | +4.00 [+1.78, +6.06] |
 | 5 Graph2Vec, 32 dimensions | 21.57 | 16.70 | 0.017 | 106 | 68 | +4.09 [+2.08, +6.04] |
 
-Every setting of every approach is listed in [all_settings.csv](all_settings.csv). The intervals come from a paired bootstrap over submissions (5,000 resamples). Approach 6 is significantly better than every other approach, but its two variants are statistically tied.
+Every setting of every approach is listed in [all_settings.csv](all_settings.csv). The intervals come from a paired bootstrap over submissions (5,000 resamples). How far the evidence goes:
+
+- **Hybrid (`open_hybrid`):** every interval against Approaches 1–5 excludes zero, so on these folds it is better than each of them.
+- **Dense-free (`open_b`):** tied with the hybrid. Its own interval against UniXcoder is −0.01 to +3.30 ([open/robustness.csv](../open/robustness.csv)), so it is not separated from the best baseline at the 95% level.
+- **No correction for selection.** The hybrid is the best of seven Approach 6 candidates on these rows, and the intervals are not adjusted for that or for the nine comparisons in the table. Treat "better than UniXcoder" as well supported and the exact size of the gap as optimistic.
+- **Parse failures play almost no part.** Approaches 1A, 1B, 1C and 5 give four unparseable rows the training mean, while Approach 6 scores them from tokens. On the 170 parseable rows alone, the gaps to those approaches are 2.33–3.97 instead of 2.48–4.09. The gaps to approaches with no fallback shrink by about the same 0.1, so the fallback itself accounts for at most 0.04 (column `gap_to_6_parseable` in [rq1_comparison.csv](rq1_comparison.csv)).
 
 ### Best two approaches and why
 
@@ -31,7 +36,8 @@ Every setting of every approach is listed in [all_settings.csv](all_settings.csv
    grade = 6.0 + 42.0·cosine − 56.2·`miss_r` − 0.0·`extra_q` + 7.66·ln(1 + repair tokens).
    - **Why it works:** the manual grades are asymmetric. A missing rubric component loses its full points, while extra clauses cost a flat 5–10.
    - `miss_r` alone correlates −0.51 with the grade; `extra_q` only −0.07.
-   - Every symmetric similarity (Approaches 1–5) mixes the two directions. Replacing the two shares with the symmetric 1A similarity, keeping everything else fixed, raises RMSE to 19.43 (see RQ3).
+   - Every symmetric similarity (Approaches 1–5) mixes the two directions. Replacing the two shares with the symmetric 1A similarity, keeping everything else fixed, raises RMSE to 19.27 (see RQ3).
+   - **It is effectively a three-feature model.** The sign constraint pins the `extra_q` coefficient at exactly 0 in all five folds, so only the cosine, `miss_r` and the length term carry weight. The cosine weight is also unstable, ranging from 21 to 60 across folds, while `miss_r` (−49 to −69) and length (7.0 to 8.7) are steady ([rq3_diagnostics.csv](rq3_diagnostics.csv)).
 2. **Approach 4, UniXcoder** (256-token limit, affine mapping). It is the best single similarity, but its predictions are compressed. 90% fall between 54 and 82 and none exceeds 82 (standard deviation 9.9). The hybrid spreads them over 47 to 87 (standard deviation 12.4):
 
 ![Predicted vs manual](rq1_scatter.png)
@@ -51,6 +57,7 @@ Every setting of every approach is listed in [all_settings.csv](all_settings.csv
   - **Dense-free variant:** fully additive and statable in advance. "Each 10% of the corrected query your submission was missing costs about 7 points; surplus work costs almost nothing; longer queries start from a higher base." `open_grader.py` prints the point contribution of each term for every prediction.
   - **Hybrid:** adds a 42-point similarity term that a grader can reproduce but not itemize.
   - **Where explanations mislead:** the models do not know *which* missing node matters. A missing join key costs the same as a missing alias. The length term also means an unchanged short query starts lower (61–66) than an unchanged long one (95–97), a rule that is hard to defend to students.
+  - **What the length term measures** ([rq3_diagnostics.csv](rq3_diagnostics.csv), 170 parseable pairs). It is not a stand-in for homework leniency: its correlation with the grade is 0.28 overall and 0.26 after removing homework means, and it still lowers RMSE when homework indicators are added (17.39 to 17.03 in an unconstrained diagnostic fit). It is mostly a question-level effect, though. Within a question the correlation falls to 0.11, so the term mainly says that questions with long answers were graded more generously, not that a longer answer to the same question earns more.
 - **Cost** ([rq1_cost.csv](rq1_cost.csv), timed on a Windows laptop CPU for 174 pairs):
   - Parsing takes 1.0 s, the tree alignment 0.4 s, and the Approach 6 features 0.5 s.
   - Fitting and scoring all five folds takes 0.04 s.
@@ -93,17 +100,19 @@ Every setting of every approach is listed in [all_settings.csv](all_settings.csv
 
 - **Comments are safe for all approaches.** The SQLGlot tokenizer drops them before any feature is built.
 - **Placeholder exploit (directional approaches only).** Padding the original with useless predicates can *raise* the grade under Approach 6 and Option C. The placeholder fills a clause slot, so the repair changes it (a relabel) instead of adding a new clause (an insertion). The fitted models charge nothing for relabels and a lot for insertions. A student who writes `WHERE 1 = 1` or any guessed predicate where a clause belongs converts missing work into free relabels. Symmetric approaches charge for the extra edits instead.
-- **Verbosity exploit (all approaches, worst for Approach 6).** Neutral text that the repair keeps raises the length term and dilutes the missing-work share.
-- **Possible fix:** charge each relabel as a fraction of an insertion. On the dense-free variant, with the fixed folds:
+  - **Size, by variant** (×4 padding in q only): the dense-free model raises 24% of pairs, by up to 20.2 points. The hybrid raises 21%, by up to 14.3.
+  - **Mechanism, measured directly** ([placeholder_shift.csv](placeholder_shift.csv)): with four placeholders, `miss_r` falls in 24% of pairs, and in nearly all of those (23%) the relabel share rises at the same time. The mean changes are −0.027 and +0.026, close to one-for-one.
+- **Verbosity exploit (edit-based approaches, worst for Approach 6).** Neutral text that the repair keeps raises the length term and dilutes the missing-work share. Approach 6 gains 3–4 points on almost every pair, and Approaches 1, 2 and 3 gain 1.1–1.6 on average. UniXcoder (−0.3) and Graph2Vec (0.0) are not affected.
+- **Possible fix:** charge each relabel as a fraction of an insertion, by adding that fraction of the relabel share to `miss_r`. With the fixed folds ([relabel_charge.csv](relabel_charge.csv)):
 
-  | Relabel charge | RMSE | Largest gain from ×4 padding in q |
-  |---|---:|---:|
-  | 0 (current) | 17.74 | +20.2 |
-  | 0.25 of an insertion | 17.74 | +14.6 |
-  | 0.5 | 18.04 | +8.6 |
-  | 1 | 18.73 | +1.7 |
+  | Relabel charge | Dense-free RMSE | Largest gain from ×4 padding in q | Hybrid RMSE | Largest gain |
+  |---|---:|---:|---:|---:|
+  | 0 (current) | 17.74 | +20.2 | 17.48 | +14.3 |
+  | 0.25 of an insertion | 17.74 | +14.6 | 17.73 | +9.9 |
+  | 0.5 | 18.04 | +8.6 | 18.12 | +5.1 |
+  | 1 | 18.73 | +1.7 | 18.68 | +1.6 |
 
-  The data rewards the exploitable model. A course would have to choose robustness on purpose, or flag queries containing tautologies for manual review.
+  The data rewards the exploitable model. A course would have to choose robustness on purpose, or flag queries containing tautologies for manual review. A charge of 0.25 is free for the dense-free model but already costs the hybrid 0.25 RMSE.
 - **Why the sanity check missed this.** `check_open.py` passes its padding check because it pads *already correct* queries, where there is nothing missing to convert.
 
 ## RQ2. Which AST edit distance option is better?
@@ -123,7 +132,7 @@ All options use the same alignment, the same folds and the same affine grade map
   - The prior weights come from the pattern in the manual explanations: missing components lose their full points, wrong values keep partial credit, and extra clauses cost a small flat deduction.
   - The learned variant chooses relabel and delete weights from {0, 0.25, 0.5, 1} by inner cross-validation on the training folds. Four of five folds chose insertions only (relabel 0, delete 0); one chose delete 0.25.
 - **IDF weighting does not help.** It upweights rare labels such as unusual aliases and literals, which the instructor does not value more.
-- **Direction does help:** weighting edits by direction improves Instacart by up to 1.6 RMSE. The C gains are suggestive rather than conclusive, since both intervals include 0. They agree with Approach 6, where splitting the directions gives the largest single improvement.
+- **Direction helps on Instacart only.** Weighting edits by direction improves Instacart by up to 1.6 RMSE. On Spy both C variants are worse than A (17.81 and 18.22 against 17.66), so the learned weights do not carry across databases. The C gains are suggestive rather than conclusive, since both intervals include 0. They agree with Approach 6, where splitting the directions gives the largest single improvement.
 - **Report the C caveats:**
   - Its prior was set after reading the explanations.
   - Its learned weights are the most exposed to the placeholder exploit above.
@@ -140,17 +149,18 @@ Each row changes one factor of the selected model and keeps everything else fixe
 | Remove sign constraints | 17.58 | 13.70 | +0.10 [−0.14, +0.34] | 17.67 ± 0.26 |
 | Remove the dense feature | 17.74 | 13.84 | +0.26 [−0.12, +0.64] | 17.77 ± 0.27 |
 | 512-token instead of 256-token UniXcoder for the dense feature | 17.50 | 13.68 | +0.02 [−0.06, +0.09] | |
-| Add the relabel share | 17.48 | 13.67 | +0.00 (coefficient fitted to 0) | |
+| Add the relabel share | 17.48 | 13.67 | +0.00 (coefficient held at 0 by the sign constraint) | |
 | Remove the length feature | 18.30 | 14.26 | +0.82 [−0.01, +1.57] | |
 | Split shares by SQL clause (16 features) | 18.09 | 14.29 | +0.61 [−0.07, +1.35] | 18.39 ± 0.48 |
 | Gradient boosting instead of ridge | 18.28 | **13.54** | +0.80 [−0.92, +2.58] | |
-| Replace directional shares with symmetric 1A similarity | 19.43 | 15.39 | +1.95 [+0.53, +3.40] | |
+| Replace directional shares with symmetric 1A similarity | 19.27 | 15.13 | +1.78 [+0.34, +3.22] | |
 
 What the comparison shows:
 
-- **Direction is the decisive design choice.** It is the only change whose interval excludes zero.
-- **The length term is the next most important.** It raises explainability and manipulation concerns (see RQ1).
-- **Sign constraints cost nothing and keep coefficients defensible.** Without them the surplus coefficient turns positive, rewarding extra work.
+- **Direction is the decisive design choice.** It is the only change whose interval excludes zero. The symmetric row scores the four unparseable originals from tokens, exactly as the selected model does, so the comparison is like for like.
+- **The length term is the next most important,** though its interval just includes zero. It raises explainability and manipulation concerns, and it is mostly a between-question effect (see RQ1).
+- **Sign constraints are a tie on accuracy (0.10 RMSE, interval includes zero).** They are kept for defensibility: without them the surplus coefficient turns positive, rewarding extra work.
+- **The relabel share is excluded by the constraint, not by the data.** Unconstrained, its coefficient is positive in every fold (+14 to +30): pairs with more relabels were graded higher at a given amount of missing work. That is the same pattern the placeholder exploit uses, and a positive weight would make the exploit worse, so the constraint holds it at 0.
 - **The dense model's context length does not matter.**
 - **Clause attribution matches the rubric better but overfits.** Sixteen sparse features on 174 rows.
 - **Gradient boosting** gives the lowest MAE but a worse RMSE, and has no additive explanation.
@@ -167,6 +177,9 @@ Regularization strength ([rq3_alpha_sweep.csv](rq3_alpha_sweep.csv)): with the p
 | `rq1_grade_bands.png`, `rq1_scatter.png`, `rq1_by_question.png` | Robustness plots |
 | `rq1_cost.csv` | Timing and model size |
 | `manipulation.csv` | Neutral-padding and comment tests for each approach |
+| `placeholder_shift.csv` | How placeholders move `miss_r`, relabel and `extra_q` shares |
+| `relabel_charge.csv` | RMSE and remaining exploit when relabels are charged as part of `miss_r` |
+| `rq3_diagnostics.csv` | Length-term correlations, homework-indicator fits, unconstrained relabel coefficient, per-fold coefficient ranges |
 | `rq2_ast_options.csv`, `.png` | Options A, B and C |
 | `option_c_predictions.csv` | Out-of-fold Option C predictions in the shared schema |
 | `rq3_design_choices.csv`, `rq3_alpha_sweep.csv`, `rq3_design_choices.png` | Approach 6 design choices |

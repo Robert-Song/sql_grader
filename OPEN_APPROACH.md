@@ -13,9 +13,9 @@ All features come from `q` and `r` alone. The model uses no question ID, homewor
 | `log_len_r` | ln(1 + SQLite token count of `r`), which acts as a proxy for question size. |
 | `dense_sim` | Cosine of frozen UniXcoder embeddings with the 256-token limit, identical to the `unixcoder_256` setting. Hybrid only. |
 
-The alignment reproduces the insert, delete and update counts in [ast_edits.csv](results/ast_edits.csv) exactly for all 170 parseable pairs. Relabeled nodes are counted, but adding them as a feature (`abl_update`) leaves their coefficient at zero.
+The alignment reproduces the insert, delete and update counts in [ast_edits.csv](results/ast_edits.csv) exactly for all 170 parseable pairs. Relabeled nodes are counted but not used. Adding them as a feature (`abl_update`) changes nothing, because the sign constraint holds their coefficient at zero. Unconstrained, the coefficient is positive in every fold (+14 to +30), which would reward relabels.
 
-Four originals do not parse (IDs 83, 162, 166 and 172). For these, the same shares are computed from RapidFuzz token Levenshtein edit operations and scaled to the AST scale by a through-origin ratio. The ratio is fitted on parseable training pairs and uses no grades. On parseable pairs, the token and AST shares correlate at 0.95 (missing) and 0.98 (surplus), with a scale of about 1.08. If either correlation fell below 0.5, these rows would fall back to the training mean with a flag, as Approaches 1 and 5 do.
+Four originals do not parse (IDs 83, 162, 166 and 172). For these, the same shares are computed from RapidFuzz token Levenshtein edit operations and scaled to the AST scale by a through-origin ratio. The ratio is fitted on parseable training pairs and uses no grades. On parseable pairs, the token and AST shares correlate at 0.95 (missing) and 0.98 (surplus), with a scale of about 1.08. If either correlation fell below 0.5, these rows would fall back to the training mean with a flag, as Approaches 1 and 5 do. The symmetric ablation (`abl_symmetric`) gets its AST similarity for these four rows the same way, so it is compared on equal terms.
 
 The clause-attributed variant (`open_clause*`) splits both shares into eight groups: SELECT, FROM/JOIN, WHERE, GROUP BY, HAVING, ORDER/LIMIT, nested query and other. Each node goes to the clause it sits in within its innermost enclosing SELECT.
 
@@ -30,6 +30,8 @@ Fitted on all 174 rows:
 
 - **Hybrid** (penalty 10): grade = 6.0 + 42.0 · `dense_sim` − 56.2 · `miss_r` − 0.0 · `extra_q` + 7.66 · `log_len_r`
 - **Dense-free** (penalty 3): grade = 40.4 − 70.0 · `miss_r` − 0.38 · `extra_q` + 9.11 · `log_len_r`
+
+The hybrid is effectively a three-feature model. The constraint pins `extra_q` at exactly 0 in all five folds, and the `dense_sim` weight varies from 21 to 60 across folds, while `miss_r` (−49 to −69) and `log_len_r` (7.0 to 8.7) are steady.
 
 The dense-free rule can be stated in a syllabus. Each 10% of the corrected query that your submission was missing costs about 7 points. Surplus work costs almost nothing. Longer queries start from a higher base.
 
@@ -55,13 +57,13 @@ The folds are the same as for Approaches 1–5. `open_experiment.py` regenerates
 |---|---:|
 | None (`open_hybrid`) | 17.48 |
 | Drop the dense feature (`open_b`) | 17.74 |
-| Replace the directional shares with the symmetric AST similarity of 1A (`abl_symmetric`) | 19.43 |
+| Replace the directional shares with the symmetric AST similarity of 1A (`abl_symmetric`) | 19.27 |
 | Drop `log_len_r` (`abl_no_length`) | 18.30 |
 | Add the relabel share (`abl_update`) | 17.48 |
 | Attribute edits to clauses (`open_clause_hybrid`) | 18.09 |
 | Remove the sign constraints (`open_hybrid_free`) | 17.58 |
 
-The direction of the edits drives most of the gain. With the same dense feature and length term, symmetric AST similarity is no better than UniXcoder alone. The sign constraints both improve RMSE and keep every coefficient defensible. Clause attribution fails the adoption rule of beating the base model by at least 0.3 RMSE: it is 0.6 worse on the fixed folds and 0.8 worse across re-splits, because 16 sparse features are too many for 174 rows. Gradient boosting has the lowest MAE but a higher RMSE, and its predictions have no additive explanation.
+The direction of the edits drives most of the gain. With the same dense feature and length term, symmetric AST similarity is no better than UniXcoder alone. The sign constraints are a tie on RMSE (0.10, bootstrap interval −0.14 to +0.34) and are kept because they keep every coefficient defensible. The length term is worth 0.8 RMSE, but it is mostly a between-question effect: its correlation with the grade is 0.28 overall, 0.26 within a homework and 0.11 within a question ([rq3_diagnostics.csv](results/rq/rq3_diagnostics.csv)). Clause attribution fails the adoption rule of beating the base model by at least 0.3 RMSE: it is 0.6 worse on the fixed folds and 0.8 worse across re-splits, because 16 sparse features are too many for 174 rows. Gradient boosting has the lowest MAE but a higher RMSE, and its predictions have no additive explanation.
 
 ## Robustness
 
@@ -69,7 +71,8 @@ From [robustness.csv](results/open/robustness.csv):
 
 - **Paired bootstrap against UniXcoder-256** (5,000 row resamples, fixed folds):
   - Hybrid gains 1.88 RMSE (95% interval 0.46 to 3.31, gain positive in 99.6% of resamples).
-  - Dense-free gains 1.62 (interval −0.01 to 3.30, positive in 97.4%).
+  - Dense-free gains 1.62 (interval −0.01 to 3.30, positive in 97.4%), so it is not separated from UniXcoder at the 95% level.
+  - Neither interval is corrected for choosing the best of seven candidate settings.
 - **50 repeated 5-fold re-splits** that keep duplicate groups together. The hybrid beats UniXcoder in all 50.
 
 | Setting | Mean RMSE |
@@ -116,7 +119,7 @@ The experiment outputs are also deterministic: a second full run reproduced ever
   - Features for 174 pairs take about 0.5 seconds on a laptop CPU, mostly the tree alignment.
   - Fitting all five folds of every setting takes under a second.
   - The hybrid also needs torch and the 500 MB UniXcoder weights at prediction time, roughly 0.17 s per new query on CPU. The dense-free model needs neither.
-- **Manipulation.** Surplus work is nearly free: padding an already correct query costs 0.05 points in the dense-free model and 1.9 in the hybrid. On real pairs it is worse. Padding the original with placeholder predicates such as `AND 1 = 1` raises the dense-free grade for 24% of pairs, by up to 20 points. The placeholder turns a clause the repair would have inserted into one it merely relabels, and relabels cost nothing. Neutral text kept in both queries also raises grades through the length term. Charging each relabel as a full insertion closes the placeholder exploit at a cost of 1.0 RMSE (18.73). The details and the full table are in [RQ_NOTES.md](results/rq/RQ_NOTES.md).
+- **Manipulation.** Surplus work is nearly free: padding an already correct query costs 0.05 points in the dense-free model and 1.9 in the hybrid. On real pairs it is worse. Padding the original with placeholder predicates such as `AND 1 = 1` raises the dense-free grade for 24% of pairs, by up to 20 points, and the hybrid grade for 21%, by up to 14. The placeholder turns a clause the repair would have inserted into one it merely relabels, and relabels cost nothing ([placeholder_shift.csv](results/rq/placeholder_shift.csv)). Neutral text kept in both queries also raises grades through the length term. Charging each relabel as a full insertion closes the placeholder exploit at a cost of 1.0 RMSE for the dense-free model (18.73) and 1.2 for the hybrid (18.68); see [relabel_charge.csv](results/rq/relabel_charge.csv). The details and the full table are in [RQ_NOTES.md](results/rq/RQ_NOTES.md).
 
 ## Reproduce
 
@@ -131,8 +134,18 @@ py -3.12 -m venv .venv
 $env:HF_HOME = "$PWD\.cache\huggingface"; $env:PYTHONHASHSEED = "473"; $env:OPENBLAS_NUM_THREADS = "1"; $env:OMP_NUM_THREADS = "1"
 .\.venv\Scripts\python.exe dense.py --download --max-length 256 --data ..\training_data_Part2.csv
 .\.venv\Scripts\python.exe win_compat.py open_experiment.py --data ..\training_data_Part2.csv
-.\.venv\Scripts\python.exe check_open.py --data ..\training_data_Part2.csv
+.\.venv\Scripts\python.exe win_compat.py check_open.py --data ..\training_data_Part2.csv
 ```
+
+The RQ tables and plots need two more things: matplotlib and the 512-token embedding cache.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install matplotlib==3.9.4 numpy==1.26.4
+.\.venv\Scripts\python.exe dense.py --max-length 512 --data ..\training_data_Part2.csv
+.\.venv\Scripts\python.exe win_compat.py rq_experiments.py --data ..\training_data_Part2.csv
+```
+
+The last command takes about 5 minutes. `--skip-manipulation` skips the slow padding tests and leaves `manipulation.csv`, `placeholder_shift.csv` and `relabel_charge.csv` as they are.
 
 Setting `PYTHONHASHSEED` beforehand skips the self-relaunch in `seed_process`. To score new pairs, fit on all rows and predict from an `id,q,r` CSV. Drop `--dense-cache` for `--setting open_b`.
 

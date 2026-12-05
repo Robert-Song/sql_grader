@@ -28,6 +28,7 @@ TOKEN_CLAUSE = {"SELECT": "select", "FROM": "from", "JOIN": "from", "WHERE": "wh
                 "EXCEPT": "other"}
 CLAUSE_FEATURES = [f"{kind}_{c}" for kind in ("miss", "extra") for c in CLAUSES]
 SHARE_FEATURES = ["miss_r", "extra_q", "upd_r", *CLAUSE_FEATURES]
+FALLBACK_FEATURES = [*SHARE_FEATURES, "ast_sim"]
 
 # Each setting: features, sign-constrained, learner, role. Edit features may
 # only lower a grade and similarity may only raise it.
@@ -115,7 +116,10 @@ def token_features(q, r):
             deleted.append(ga[op.src_pos])
         else:
             updated.append(gb[op.dest_pos])
-    return shares(len(a), len(b), inserted, deleted, updated)
+    out = shares(len(a), len(b), inserted, deleted, updated)
+    kept = len(b) - len(inserted) - len(updated)
+    out["ast_sim"] = kept / (kept + len(inserted) + len(deleted) + len(updated))
+    return out
 
 
 @lru_cache(maxsize=4096)
@@ -195,7 +199,7 @@ class OpenModel:
         """
         parsed = [r for r in rows if r["source"] == "ast" and "tok_miss_r" in r]
         self.token_scale, self.token_corr = {}, {}
-        for name in SHARE_FEATURES:
+        for name in FALLBACK_FEATURES:
             x = np.array([r["tok_" + name] for r in parsed])
             y = np.array([r[name] for r in parsed])
             self.token_scale[name] = float(y.sum() / x.sum()) if x.sum() > 0 else 0.
@@ -211,7 +215,7 @@ class OpenModel:
             for j, name in enumerate(self.names):
                 if name in row:
                     X[i, j] = row[name]
-                elif use_tokens and name in SHARE_FEATURES:
+                elif use_tokens and name in FALLBACK_FEATURES:
                     X[i, j] = self.token_scale[name] * row["tok_" + name]
         return X
 

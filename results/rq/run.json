@@ -56,14 +56,14 @@
     ]
   },
   "option_c_seconds": {
-    "ast_rubric_prior": 1.1902806999996756,
-    "ast_rubric_cv": 0.04995390000021871
+    "ast_rubric_prior": 0.022419500000069092,
+    "ast_rubric_cv": 0.061271100000340084
   },
-  "parse_seconds": 1.6910876000001736,
-  "alignment_seconds": 0.6606821999998829,
-  "open_feature_seconds": 0.5813444000000345,
+  "parse_seconds": 1.4411318000002211,
+  "alignment_seconds": 0.6172046000001501,
+  "open_feature_seconds": 0.7302033000000847,
   "dense_encoding_seconds_per_query": 0.17014960238095359,
   "manipulation_pairs": 155,
   "manipulation_new_queries": 834,
-  "manipulation_encoding_seconds": 182.1240418000002
+  "manipulation_encoding_seconds": 193.0003942000003
 }

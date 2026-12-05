@@ -12,7 +12,7 @@
     "longest_input": 1546,
     "encoding_seconds": 57.1702664000004
   },
-  "feature_seconds": 0.482812000000024,
+  "feature_seconds": 0.6829122999997708,
   "settings": {
     "open_b": {
       "features": [
@@ -149,6 +149,6 @@
       "role": "ablation"
     }
   },
-  "robustness_seconds": 13.089002600000015,
+  "robustness_seconds": 13.38403449999987,
   "repeats": 50
 }
