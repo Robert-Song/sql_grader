@@ -1,0 +1,154 @@
+{
+  "data": "training_data_Part2.csv",
+  "folds": "results/folds.csv (verified identical)",
+  "seed": 473,
+  "dense": {
+    "model": "microsoft/unixcoder-base",
+    "revision": "5604afdc964f6c53782a6813140ade5216b99006",
+    "dimension": 768,
+    "input_limit": 256,
+    "unique_inputs": 336,
+    "truncated_inputs": 47,
+    "longest_input": 1546,
+    "encoding_seconds": 57.1702664000004
+  },
+  "feature_seconds": 0.6829122999997708,
+  "settings": {
+    "open_b": {
+      "features": [
+        "miss_r",
+        "extra_q",
+        "log_len_r"
+      ],
+      "constrained": true,
+      "learner": "ridge",
+      "role": "candidate"
+    },
+    "open_b_free": {
+      "features": [
+        "miss_r",
+        "extra_q",
+        "log_len_r"
+      ],
+      "constrained": false,
+      "learner": "ridge",
+      "role": "candidate"
+    },
+    "open_hybrid": {
+      "features": [
+        "dense_sim",
+        "miss_r",
+        "extra_q",
+        "log_len_r"
+      ],
+      "constrained": true,
+      "learner": "ridge",
+      "role": "candidate"
+    },
+    "open_hybrid_free": {
+      "features": [
+        "dense_sim",
+        "miss_r",
+        "extra_q",
+        "log_len_r"
+      ],
+      "constrained": false,
+      "learner": "ridge",
+      "role": "candidate"
+    },
+    "open_clause": {
+      "features": [
+        "miss_select",
+        "miss_from",
+        "miss_where",
+        "miss_group",
+        "miss_having",
+        "miss_order",
+        "miss_subquery",
+        "miss_other",
+        "extra_select",
+        "extra_from",
+        "extra_where",
+        "extra_group",
+        "extra_having",
+        "extra_order",
+        "extra_subquery",
+        "extra_other",
+        "log_len_r"
+      ],
+      "constrained": true,
+      "learner": "ridge",
+      "role": "candidate"
+    },
+    "open_clause_hybrid": {
+      "features": [
+        "dense_sim",
+        "miss_select",
+        "miss_from",
+        "miss_where",
+        "miss_group",
+        "miss_having",
+        "miss_order",
+        "miss_subquery",
+        "miss_other",
+        "extra_select",
+        "extra_from",
+        "extra_where",
+        "extra_group",
+        "extra_having",
+        "extra_order",
+        "extra_subquery",
+        "extra_other",
+        "log_len_r"
+      ],
+      "constrained": true,
+      "learner": "ridge",
+      "role": "candidate"
+    },
+    "open_hybrid_gbr": {
+      "features": [
+        "dense_sim",
+        "miss_r",
+        "extra_q",
+        "log_len_r"
+      ],
+      "constrained": false,
+      "learner": "gbr",
+      "role": "candidate"
+    },
+    "abl_symmetric": {
+      "features": [
+        "dense_sim",
+        "ast_sim",
+        "log_len_r"
+      ],
+      "constrained": true,
+      "learner": "ridge",
+      "role": "ablation"
+    },
+    "abl_no_length": {
+      "features": [
+        "dense_sim",
+        "miss_r",
+        "extra_q"
+      ],
+      "constrained": true,
+      "learner": "ridge",
+      "role": "ablation"
+    },
+    "abl_update": {
+      "features": [
+        "dense_sim",
+        "miss_r",
+        "extra_q",
+        "upd_r",
+        "log_len_r"
+      ],
+      "constrained": true,
+      "learner": "ridge",
+      "role": "ablation"
+    }
+  },
+  "robustness_seconds": 13.38403449999987,
+  "repeats": 50
+}

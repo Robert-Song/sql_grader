@@ -1,0 +1,31 @@
+diagnostic,value,note
+"corr(log_len_r, grade), all parseable pairs",0.28041534853297534,n=170
+"corr(log_len_r, grade) within homework",0.2567862018374165,both demeaned by homework
+"corr(log_len_r, grade) within question",0.1126694743557829,both demeaned by question
+HW1 mean grade,72.05128205128206,
+HW1 mean log_len_r,3.6550059770628116,
+HW2 mean grade,67.96511627906976,
+HW2 mean log_len_r,4.432360378449427,
+HW3 mean grade,69.53191489361703,
+HW3 mean log_len_r,4.177316939987837,
+HW4 mean grade,81.4390243902439,
+HW4 mean log_len_r,4.866537334763143,
+RMSE: dense + miss + extra,18.38122024009313,"unconstrained ridge, alpha 10, fixed folds"
+RMSE: dense + miss + extra + length,17.659211366242925,
+RMSE: homework indicators + dense + miss + extra,17.389612493618777,"diagnostic only, not deployable"
+RMSE: homework indicators + dense + miss + extra + length,17.031251681580617,
+"unconstrained upd_r coefficient, all parseable pairs",21.55388678763808,"alpha 10; with dense, miss, extra, length"
+"unconstrained upd_r coefficient, training folds without 1",29.61718352143958,
+"unconstrained upd_r coefficient, training folds without 2",26.80377265226487,
+"unconstrained upd_r coefficient, training folds without 3",23.003755604234264,
+"unconstrained upd_r coefficient, training folds without 4",13.731276850762642,
+"unconstrained upd_r coefficient, training folds without 5",16.313527107923264,
+"open_hybrid dense_sim coefficient, fold minimum",20.855944804528747,
+"open_hybrid dense_sim coefficient, fold maximum",59.72223333296866,
+"open_hybrid miss_r coefficient, fold minimum",-69.31466481032253,
+"open_hybrid miss_r coefficient, fold maximum",-48.73298857175278,
+"open_hybrid extra_q coefficient, fold minimum",0.0,
+"open_hybrid extra_q coefficient, fold maximum",0.0,
+"open_hybrid log_len_r coefficient, fold minimum",7.04936810943088,
+"open_hybrid log_len_r coefficient, fold maximum",8.726471900593655,
+open_hybrid folds with extra_q pinned at 0,5.0,of 5
