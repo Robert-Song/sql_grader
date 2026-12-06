@@ -1,0 +1,172 @@
+{
+  "data": "training_data_Part2.csv",
+  "folds": "results/folds.csv (verified identical)",
+  "seed": 473,
+  "dense": {
+    "model": "microsoft/unixcoder-base",
+    "revision": "5604afdc964f6c53782a6813140ade5216b99006",
+    "dimension": 768,
+    "input_limit": 256,
+    "unique_inputs": 336,
+    "truncated_inputs": 47,
+    "longest_input": 1546,
+    "encoding_seconds": 17.36002937494777
+  },
+  "feature_seconds": 1.7535270829685032,
+  "settings": {
+    "rel_hyb_ensemble": {
+      "features": [
+        "active_clause_wrec",
+        "min_active_clause",
+        "sub_rec_set",
+        "ctok_rec_set",
+        "ctok_rec_seq",
+        "n_sel_ratio",
+        "pooled_cos",
+        "bert_r_min",
+        "join_type_mismatch",
+        "count_extra_join_hazard",
+        "miss_distinct",
+        "extra_tables",
+        "log_len_r"
+      ],
+      "learner": "ensemble",
+      "ridge_weight": 0.6,
+      "role": "candidate"
+    },
+    "rel_hyb_ridge": {
+      "features": [
+        "active_clause_wrec",
+        "min_active_clause",
+        "sub_rec_set",
+        "ctok_rec_set",
+        "ctok_rec_seq",
+        "n_sel_ratio",
+        "pooled_cos",
+        "bert_r_min",
+        "join_type_mismatch",
+        "count_extra_join_hazard",
+        "miss_distinct",
+        "extra_tables",
+        "log_len_r"
+      ],
+      "learner": "ridge",
+      "ridge_weight": 1.0,
+      "role": "candidate"
+    },
+    "rel_hyb_mono": {
+      "features": [
+        "active_clause_wrec",
+        "min_active_clause",
+        "sub_rec_set",
+        "ctok_rec_set",
+        "ctok_rec_seq",
+        "n_sel_ratio",
+        "pooled_cos",
+        "bert_r_min",
+        "join_type_mismatch",
+        "count_extra_join_hazard",
+        "miss_distinct",
+        "extra_tables",
+        "log_len_r"
+      ],
+      "learner": "mono_hgb",
+      "ridge_weight": 0.0,
+      "role": "candidate"
+    },
+    "rel_df_ensemble": {
+      "features": [
+        "active_clause_wrec",
+        "min_active_clause",
+        "sub_rec_set",
+        "ctok_rec_set",
+        "ctok_rec_seq",
+        "n_sel_ratio",
+        "join_type_mismatch",
+        "count_extra_join_hazard",
+        "miss_distinct",
+        "extra_tables",
+        "log_len_r"
+      ],
+      "learner": "ensemble",
+      "ridge_weight": 0.6,
+      "role": "candidate"
+    },
+    "rel_df_ridge": {
+      "features": [
+        "active_clause_wrec",
+        "min_active_clause",
+        "sub_rec_set",
+        "ctok_rec_set",
+        "ctok_rec_seq",
+        "n_sel_ratio",
+        "join_type_mismatch",
+        "count_extra_join_hazard",
+        "miss_distinct",
+        "extra_tables",
+        "log_len_r"
+      ],
+      "learner": "ridge",
+      "ridge_weight": 1.0,
+      "role": "candidate"
+    },
+    "rel_hyb_gbr": {
+      "features": [
+        "active_clause_wrec",
+        "min_active_clause",
+        "sub_rec_set",
+        "ctok_rec_set",
+        "ctok_rec_seq",
+        "n_sel_ratio",
+        "pooled_cos",
+        "bert_r_min",
+        "join_type_mismatch",
+        "count_extra_join_hazard",
+        "miss_distinct",
+        "extra_tables",
+        "log_len_r"
+      ],
+      "learner": "gbr_d2",
+      "ridge_weight": 0.6,
+      "role": "candidate"
+    },
+    "rel_hyb_nolen": {
+      "features": [
+        "active_clause_wrec",
+        "min_active_clause",
+        "sub_rec_set",
+        "ctok_rec_set",
+        "ctok_rec_seq",
+        "n_sel_ratio",
+        "pooled_cos",
+        "bert_r_min",
+        "join_type_mismatch",
+        "count_extra_join_hazard",
+        "miss_distinct",
+        "extra_tables"
+      ],
+      "learner": "ensemble",
+      "ridge_weight": 0.6,
+      "role": "ablation"
+    },
+    "rel_df_nolen": {
+      "features": [
+        "active_clause_wrec",
+        "min_active_clause",
+        "sub_rec_set",
+        "ctok_rec_set",
+        "ctok_rec_seq",
+        "n_sel_ratio",
+        "join_type_mismatch",
+        "count_extra_join_hazard",
+        "miss_distinct",
+        "extra_tables"
+      ],
+      "learner": "ensemble",
+      "ridge_weight": 0.6,
+      "role": "ablation"
+    }
+  },
+  "robustness_seconds": 19.32235408294946,
+  "repeats": 50
+}
