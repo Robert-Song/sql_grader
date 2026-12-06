@@ -1,5 +1,8 @@
 assignment/
 .venv/
+.part2-venv/
 .models/
 .cache/
+local_assets/
+submission.zip
 __pycache__/

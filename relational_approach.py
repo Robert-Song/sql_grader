@@ -26,12 +26,15 @@ from rapidfuzz import fuzz
 from rapidfuzz.distance import Levenshtein
 from scipy.optimize import linear_sum_assignment, lsq_linear
 from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingRegressor
+from sklearn.kernel_ridge import KernelRidge
+from sklearn.preprocessing import StandardScaler
 import sqlglot
 from sqlglot import exp
 
-from baselines import SEED
-from dense import DEFAULT_MODEL
 from sql_features import clean, query
+
+SEED = 473
+DEFAULT_MODEL = ".models/unixcoder-base"
 
 ALPHAS = (0.3, 1.0, 3.0, 10.0, 30.0, 100.0)
 
@@ -51,6 +54,7 @@ HYBRID_FEATURES = [
     "log_len_r",
 ]
 DENSE_FREE_FEATURES = [f for f in HYBRID_FEATURES if f not in ("pooled_cos", "bert_r_min")]
+MINILM_FEATURES = [*DENSE_FREE_FEATURES, "cos_minilm"]
 
 SIGNS = {
     "active_clause_wrec": 1,
@@ -61,6 +65,7 @@ SIGNS = {
     "n_sel_ratio": 1,
     "pooled_cos": 1,
     "bert_r_min": 1,
+    "cos_minilm": 1,
     "join_type_mismatch": -1,
     "count_extra_join_hazard": -1,
     "miss_distinct": -1,
@@ -69,8 +74,10 @@ SIGNS = {
 }
 
 # Each setting: (feature_names, learner, ridge_weight, role)
-# learner in {"ensemble", "ridge", "mono_hgb", "gbr_d2"}
+# learner in {"ensemble", "tri_ensemble", "ridge", "mono_hgb", "gbr_d2"}
 SETTINGS = {
+    "rel_minilm_tri": (MINILM_FEATURES, "tri_ensemble", 0.4, "candidate"),
+    "rel_minilm_ensemble": (MINILM_FEATURES, "ensemble", 0.6, "candidate"),
     "rel_hyb_ensemble": (HYBRID_FEATURES, "ensemble", 0.6, "candidate"),
     "rel_hyb_ridge": (HYBRID_FEATURES, "ridge", 1.0, "candidate"),
     "rel_hyb_mono": (HYBRID_FEATURES, "mono_hgb", 0.0, "candidate"),
@@ -651,6 +658,13 @@ class RelationalModel:
             self.coef, self.intercept = self._fit_constrained_ridge(X, y, self.alpha)
 
         self.tree = self._fit_tree(X, y) if self.ridge_weight < 1.0 else None
+        self.krr_scaler = self.krr = self.krr_mean = None
+        if self.learner == "tri_ensemble":
+            self.krr_scaler = StandardScaler().fit(X)
+            self.krr_mean = float(y.mean())
+            self.krr = KernelRidge(kernel="rbf", alpha=3.0, gamma=0.05).fit(
+                self.krr_scaler.transform(X), y - self.krr_mean
+            )
         return self
 
     def predict(self, rows):
@@ -659,7 +673,12 @@ class RelationalModel:
         pred = np.full(len(rows), self.mean_grade)
         if valid.any():
             Xv = X[valid]
-            if self.ridge_weight >= 1.0:
+            if self.learner == "tri_ensemble":
+                raw_r = np.clip(Xv @ self.coef + self.intercept, 0.0, 100.0)
+                raw_t = np.clip(self.tree.predict(Xv), 0.0, 100.0)
+                raw_k = np.clip(self.krr.predict(self.krr_scaler.transform(Xv)) + self.krr_mean, 0.0, 100.0)
+                raw = 0.4 * raw_r + 0.4 * raw_t + 0.2 * raw_k
+            elif self.ridge_weight >= 1.0:
                 raw = Xv @ self.coef + self.intercept
             elif self.ridge_weight <= 0.0:
                 raw = self.tree.predict(Xv)
