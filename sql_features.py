@@ -38,6 +38,19 @@ def node_label(node):
     return json.dumps(parts, ensure_ascii=False, separators=(",", ":"))
 
 
+@lru_cache(maxsize=1024)
+def parsed_query(cleaned_sql):
+    """Parse cleaned SQL once. Feature extractors treat the cached AST as read-only."""
+    try:
+        statements = [s for s in sqlglot.parse(cleaned_sql, read="sqlite")
+                      if s is not None and not isinstance(s, exp.Semicolon)]
+    except SqlglotError as error:
+        return None, type(error).__name__
+    if len(statements) == 1 and isinstance(statements[0], exp.Query):
+        return statements[0], ""
+    return None, "expected one query"
+
+
 @lru_cache(maxsize=4096)
 def query(sql):
     sql = clean(sql)
@@ -73,16 +86,9 @@ def query(sql):
             children[i].append(visit(child))
         return i
 
-    issue = ""
-    try:
-        statements = [s for s in sqlglot.parse(sql, read="sqlite")
-                      if s is not None and not isinstance(s, exp.Semicolon)]
-        if len(statements) == 1 and isinstance(statements[0], exp.Query):
-            visit(statements[0])
-        else:
-            issue = "expected one query"
-    except SqlglotError as error:
-        issue = type(error).__name__
+    tree, issue = parsed_query(sql)
+    if tree is not None:
+        visit(tree)
     return Query(tuple(tokens), " ".join(code), labels, children, issue)
 
 

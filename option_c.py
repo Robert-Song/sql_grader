@@ -19,10 +19,10 @@ GRID = [dict(insert=1., update=u, delete=d) for u, d in product((0., .25, .5, 1.
 SETTINGS = {"ast_rubric_prior": "1C", "ast_rubric_cv": "1C"}
 
 
-def edit_counts(pairs):
+def edit_counts(pairs, backend="edist"):
     out = []
     for q, r in pairs:
-        script = alignment(q, r)
+        script = alignment(q, r, backend)
         out.append(Counter("insert" if a is None else "delete" if b is None else
                            "keep" if a == b else "update" for a, b in script) if script else None)
     return out
@@ -49,6 +49,8 @@ def affine(x, y):
 
 
 class OptionC:
+    ast_backend = "edist"
+
     def __init__(self, setting):
         if setting not in SETTINGS:
             raise ValueError(f"Unknown setting {setting}")
@@ -57,7 +59,7 @@ class OptionC:
     def fit(self, pairs, grades, groups=None):
         grades = np.asarray(grades, dtype=float)
         self.mean_grade = float(grades.mean())
-        counts = edit_counts(pairs)
+        counts = edit_counts(pairs, self.ast_backend)
         self.weights = PRIOR
         if self.setting == "ast_rubric_cv":
             groups = np.asarray(groups)
@@ -74,7 +76,7 @@ class OptionC:
         return self
 
     def similarities(self, pairs):
-        return similarity(edit_counts(pairs), self.weights)
+        return similarity(edit_counts(pairs, self.ast_backend), self.weights)
 
     def grades(self, sims):
         return np.where(np.isfinite(sims), np.clip(self.intercept + self.slope * sims, 0, 100), self.mean_grade)

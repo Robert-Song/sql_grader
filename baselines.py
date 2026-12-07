@@ -4,13 +4,10 @@ from functools import lru_cache
 import hashlib
 import math
 
-from edist.ted import standard_ted_backtrace
-from gensim.models.doc2vec import Doc2Vec, TaggedDocument
 import numpy as np
 from rapidfuzz.distance import Levenshtein
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-from dense import encode, DEFAULT_MODEL
 from sql_features import query, wl_document
 
 SEED = 473
@@ -28,10 +25,27 @@ def passthrough(tokens):
 
 
 @lru_cache(maxsize=4096)
-def alignment(q, r):
+def alignment(q, r, backend="edist"):
     left, right = query(q), query(r)
     if not left.labels or not right.labels:
         return ()
+    if backend == "apted":
+        from apted import APTED
+        from apted.helpers import Tree
+
+        def as_tree(parsed):
+            nodes = [Tree(label) for label in parsed.labels]
+            for node, children in zip(nodes, parsed.children):
+                node.children = [nodes[i] for i in children]
+            return nodes[0]
+
+        mapping = APTED(as_tree(left), as_tree(right)).compute_edit_mapping()
+        return tuple((a.name if a is not None else None, b.name if b is not None else None)
+                     for a, b in mapping)
+    if backend != "edist":
+        raise ValueError(f"Unknown AST alignment backend {backend}")
+    from edist.ted import standard_ted_backtrace
+
     script = standard_ted_backtrace(left.labels, left.children, right.labels, right.children)
     return tuple((left.labels[op._left] if op._left >= 0 else None,
                   right.labels[op._right] if op._right >= 0 else None) for op in script)
@@ -55,6 +69,8 @@ def tree_key(tree):
 
 
 class Baseline:
+    ast_backend = "edist"  # Default for previously saved models.
+
     def __init__(self, setting):
         if setting not in SETTINGS:
             raise ValueError(f"Unknown setting {setting}")
@@ -76,6 +92,8 @@ class Baseline:
                                               lowercase=False, ngram_range=(1, limit))
             self.vectorizer.fit(docs)
         elif self.setting.startswith("graph"):
+            from gensim.models.doc2vec import Doc2Vec, TaggedDocument
+
             docs = sorted({wl_document(s) for s in texts if query(s).labels})
             corpus = [TaggedDocument(list(doc), [i]) for i, doc in enumerate(docs)]
             self.graph = Doc2Vec(corpus, dm=0, dbow_words=0, vector_size=int(self.setting.split("_")[1]),
@@ -94,14 +112,16 @@ class Baseline:
             vectors[text] = vector / np.linalg.norm(vector)
         return vectors
 
-    def similarities(self, pairs, dense_cache=None, model_dir=DEFAULT_MODEL):
+    def similarities(self, pairs, dense_cache=None, model_dir=None):
         texts = sorted({s for pair in pairs for s in pair})
         if self.setting.startswith("unixcoder"):
+            from dense import DEFAULT_MODEL, encode
+
             codes = sorted({query(s).code for s in texts} - {""})
             cache = {} if dense_cache is None else dict(dense_cache)
             new = [c for c in codes if c not in cache]
             if new:
-                vectors, _ = encode(new, model_dir, 256 if self.setting == "unixcoder_256" else 512)
+                vectors, _ = encode(new, model_dir or DEFAULT_MODEL, 256 if self.setting == "unixcoder_256" else 512)
                 cache.update(zip(new, vectors))
             embeddings = {s: cache[query(s).code] for s in texts if query(s).code}
         elif self.setting.startswith("graph"):
@@ -116,7 +136,7 @@ class Baseline:
             scores = []
             for q, r in pairs:
                 if self.setting.startswith("ast"):
-                    score = ast_similarity(alignment(q, r), self.weights, self.unseen)
+                    score = ast_similarity(alignment(q, r, self.ast_backend), self.weights, self.unseen)
                 else:
                     a, b = query(q).tokens, query(r).tokens
                     length = len(b) if self.setting == "text_repair" else max(len(a), len(b))
@@ -126,7 +146,7 @@ class Baseline:
         return np.asarray([np.clip(np.dot(embeddings[q], embeddings[r]), -1., 1.)
                            if q in embeddings and r in embeddings else np.nan for q, r in pairs])
 
-    def fit(self, pairs, grades, dense_cache=None, model_dir=DEFAULT_MODEL):
+    def fit(self, pairs, grades, dense_cache=None, model_dir=None):
         self.mean_grade = float(np.mean(grades))
         self.fit_representation(pairs)
         sims = self.similarities(pairs, dense_cache, model_dir)

@@ -10,7 +10,7 @@ import numpy as np
 
 from baselines import Baseline, SEED
 from experiment import load_dense, metrics, read_rows, seed_process, write_csv
-from folds import grade_band, make_folds
+from folds import grade_band, group_folds, make_folds
 from open_approach import SETTINGS, OpenModel, build_features, dense_similarities
 from sql_features import query
 
@@ -53,14 +53,6 @@ def mean_out_of_fold(folds, grades):
 
 def rmse(pred, grades):
     return float(np.sqrt(np.mean((pred - grades) ** 2)))
-
-
-def group_folds(labels, k, rng):
-    """Assign whole label groups to k folds in a seeded random order."""
-    unique = sorted(set(labels))
-    order = rng.permutation(len(unique))
-    fold_of = {unique[j]: i % k for i, j in enumerate(order)}
-    return np.array([fold_of[x] for x in labels])
 
 
 def robustness(rows, pairs, grades, context, folds, cache, oof, repeats):

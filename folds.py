@@ -1,6 +1,7 @@
 """Make a grade-balanced, duplicate-grouped split for known-question validation."""
 from collections import Counter, defaultdict
 import random
+import numpy as np
 from scipy.cluster.hierarchy import DisjointSet
 
 from baselines import SEED, tree_key
@@ -11,7 +12,7 @@ def grade_band(row):
     return min(int(float(row["manual_grade"]) // 20), 4)
 
 
-def make_folds(rows, k=5):
+def duplicate_blocks(rows):
     groups = DisjointSet(range(len(rows)))
     seen = {}
     for i, row in enumerate(rows):
@@ -25,7 +26,19 @@ def make_folds(rows, k=5):
                 if key in seen:
                     groups.merge(i, seen[key])
                 seen[key] = i
-    blocks = sorted((sorted(s) for s in groups.subsets()), key=lambda g: g[0])
+    return sorted((sorted(s) for s in groups.subsets()), key=lambda g: g[0])
+
+
+def group_folds(labels, k, rng):
+    """Assign whole label groups to k folds in a seeded random order."""
+    unique = sorted(set(labels))
+    order = rng.permutation(len(unique))
+    fold_of = {unique[j]: i % k for i, j in enumerate(order)}
+    return np.array([fold_of[x] for x in labels])
+
+
+def make_folds(rows, k=5):
+    blocks = duplicate_blocks(rows)
     rng = random.Random(SEED)
     rng.shuffle(blocks)
     blocks.sort(key=len, reverse=True)

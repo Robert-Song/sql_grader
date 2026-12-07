@@ -1,0 +1,3 @@
+id,q,r
+missing_group,"SELECT region FROM sales","SELECT region, SUM(amount) FROM sales GROUP BY region"
+threshold,"SELECT region, SUM(amount) FROM sales GROUP BY region HAVING SUM(amount) > 100","SELECT region, SUM(amount) FROM sales GROUP BY region HAVING SUM(amount) >= 100"
